@@ -22,7 +22,7 @@
  <div class="metric"><div class="label">Market alerts</div><div class="value" id="alertCount">—</div><div class="hint">Price, volume and spread anomalies</div></div>
  <div class="metric"><div class="label">Last update</div><div class="value" id="lastRefresh">—</div><div class="hint" id="dataHint">OSRS Wiki real-time prices</div></div>
 </section>
-<nav class="tabs"><button class="tab active" data-tab="invest">Investment watchlist</button><button class="tab" data-tab="flips">Active flipping</button><button class="tab" data-tab="scanner">Market scanner</button><button class="tab" data-tab="alerts">Market alerts <span id="alertTabCount"></span></button></nav>
+<nav class="tabs"><button class="tab active" data-tab="invest">Investment watchlist</button><button class="tab" data-tab="flips">Active flipping</button><button class="tab" data-tab="scanner">Market scanner</button><button class="tab" data-tab="potions">Potion decanting</button><button class="tab" data-tab="alerts">Market alerts <span id="alertTabCount"></span></button></nav>
 <section id="tab-invest" class="tabpage">
  <div class="panel"><div class="panel-head"><div><h2>Investment candidates</h2><p>Bulk commodities and consumables with recurring demand, potential supply/demand catalysts and enough practical liquidity to review.</p></div><div class="filters"><input id="investSearch" placeholder="Search investment items…"></div></div>
  <div class="table-wrap"><table><thead><tr><th>Item</th><th>Last instant-sell</th><th>Last instant-buy</th><th>5m vs 1h</th><th>1h buy / sell volume</th><th>GE limit / 4h</th><th>Observation age</th><th>Watch score</th><th>History</th></tr></thead><tbody id="investRows"><tr><td colspan="9" class="empty">Loading market data…</td></tr></tbody></table></div>
@@ -43,6 +43,7 @@
 <section id="tab-alerts" class="tabpage hide">
  <div class="panel"><div class="panel-head"><div><h2>Market alerts and trap checks</h2><p>Flags unusual movement for manual inspection. Alerts are not proof of manipulation or an instruction to trade.</p></div><button id="alertsRefresh">Recheck alerts</button></div><div id="alertRows" class="alert-grid"><div class="empty">Waiting for first market refresh…</div></div></div>
 </section>
+<section id="tab-potions" class="tabpage hide"><div class="panel"><div class="panel-head"><div><h2>Potion dose market</h2><p>All dose variants grouped by potion family. Open a family to compare prices and the best buy-to-decant-to-sell route.</p></div><div class="filters"><input id="potionSearch" placeholder="Search potion families…"></div></div><div id="potionRows"><div class="empty">Waiting for market data…</div></div><p class="fineprint">Calculations assume doses can be decanted without loss. Routes compare the source variant current low price with target variant current high price, deducting estimated 2% GE sale tax. Theoretical only: check offers, volumes, GE limits and actual fills.</p></div></section>
 <div id="historyBox" class="history-box"></div>
 <footer class="footer"><span>Source: <a href="https://oldschool.runescape.wiki/w/RuneScape:Real-time_Prices" target="_blank" rel="noopener">OSRS Wiki real-time prices API</a> · <a href="https://prices.runescape.wiki/" target="_blank" rel="noopener">Market data service</a></span><span id="footStatus">Public read-only market monitor · no personal data stored</span></footer>
 </div>
@@ -121,6 +122,51 @@ showHistory = async function(id,lookback){
   $('chartBody').innerHTML='<div class="chart-wrap"><svg class="price-chart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(item.name)+' historical average prices"><title>'+esc(item.name)+' historical prices</title>'+grid+'<path d="'+path('avgHighPrice')+'" fill="none" stroke="#9bd477" stroke-width="2.5" stroke-linejoin="round"/><path d="'+path('avgLowPrice')+'" fill="none" stroke="#8dbce8" stroke-width="2.5" stroke-linejoin="round"/><text x="'+L+'" y="'+(H-8)+'" fill="#9bad9f" font-size="11">'+start+'</text><text x="'+(W-R)+'" y="'+(H-8)+'" fill="#9bad9f" font-size="11" text-anchor="end">'+end+'</text></svg></div><div class="chart-legend"><span class="legend-high">Average instant-buy (high)</span><span class="legend-low">Average instant-sell (low)</span></div><p class="fineprint">'+pts.length+' observations · Approximate change: <b class="'+(change>=0?'good':'bad')+'">'+(change===null?'—':pct(change,2))+'</b>. Historical averages are not executable quotes; periods may contain gaps.</p>';
  }catch(e){$('chartBody').textContent='Could not load price history: '+e.message;}
 };
+
+$('potionSearch').addEventListener('input',renderPotions);
+document.body.addEventListener('click',e=>{const b=e.target.closest('[data-potion-toggle]');if(b){const el=$(b.dataset.potionToggle);if(el)el.classList.toggle('hide');b.textContent=el&&!el.classList.contains('hide')?'Hide dose options':'Show dose options';}});
+
+function potionGroups(){
+ const groups={};
+ for(const it of market.mapping){
+  const m=String(it.name).match(/^(.*?)\s*\(([1-4])\)$/);
+  if(!m||!/(potion|brew)/i.test(m[1]))continue;
+  const base=m[1].trim(),key=norm(base);
+  if(!groups[key])groups[key]={name:base,variants:{}};
+  groups[key].variants[Number(m[2])]=it;
+ }
+ return Object.values(groups).sort((a,b)=>a.name.localeCompare(b.name));
+}
+function potionRoute(g){
+ let best=null;
+ for(const [a,src] of Object.entries(g.variants)){
+  const da=Number(a),s=stats(src);if(!s.low||s.age>60)continue;
+  for(const [b,dst] of Object.entries(g.variants)){
+   const db=Number(b),t=stats(dst);if(!t.high||t.age>60)continue;
+   const gcd=(x,y)=>y?gcd(y,x%y):x,lcm=da*db/gcd(da,db);
+   const buyCount=lcm/da,sellCount=lcm/db,cost=buyCount*s.low,revenue=sellCount*(t.high-tax(t.high)),profit=revenue-cost;
+   const r={source:src,target:dst,ss:s,ts:t,buyCount,sellCount,doses:lcm,cost,revenue,profit,roi:cost?profit/cost*100:null};
+   if(!best||r.profit>best.profit)best=r;
+  }
+ }
+ return best;
+}
+function renderPotions(){
+ const q=$('potionSearch').value.trim().toLowerCase();
+ const groups=potionGroups().filter(g=>!q||g.name.toLowerCase().includes(q));
+ $('potionRows').innerHTML=groups.length?groups.map((g,i)=>{
+  const route=potionRoute(g),id='potion-'+i;
+  const summary=route&&route.profit>0?'<span class="pill good">Best route +'+fmt(route.profit)+' GP / '+route.doses+' doses</span>':'<span class="pill warn">No profitable route at current quotes</span>';
+  const rows=Object.entries(g.variants).sort((a,b)=>Number(a[0])-Number(b[0])).map(([dose,it])=>{
+   const s=stats(it),unit=s.low?s.low/Number(dose):null;
+   return '<tr><td>'+esc(it.name)+'</td><td>'+fmt(s.low)+'</td><td>'+fmt(s.high)+'</td><td>'+(unit===null?'—':gp(unit)+'/dose')+'</td><td>'+fmt(s.hv)+' / '+fmt(s.lv)+'</td><td>'+ageLabel(s.age)+'</td><td><button data-history="'+it.id+'">Chart</button></td></tr>';
+  }).join('');
+  const rec=route?'<div class="alert info"><strong>'+(route.profit>0?'Best theoretical decant route':'Best available route (unprofitable)')+'</strong><span class="small">Buy '+route.buyCount+' × '+esc(route.source.name)+' at '+fmt(route.ss.low)+' GP each; decant '+route.doses+' doses; sell '+route.sellCount+' × '+esc(route.target.name)+' at '+fmt(route.ts.high)+' GP each. Cost: '+fmt(route.cost)+' GP · after-tax proceeds: '+fmt(route.revenue)+' GP · net: <b class="'+(route.profit>0?'good':'bad')+'">'+(route.profit>0?'+':'')+fmt(route.profit)+' GP</b> ('+pct(route.roi,2)+').</span></div>':'<p class="small">Insufficient fresh prices to calculate a route.</p>';
+  return '<div class="panel" style="margin:9px 0;padding:12px"><div class="panel-head"><div><h3 style="margin:0 0 5px;font-size:14px">'+esc(g.name)+'</h3>'+summary+'</div><button data-potion-toggle="'+id+'">Show dose options</button></div><div id="'+id+'" class="hide">'+rec+'<div class="table-wrap"><table style="min-width:650px"><thead><tr><th>Dose option</th><th>Buy low</th><th>Sell high</th><th>Buy low / dose</th><th>1h volume</th><th>Quote age</th><th>History</th></tr></thead><tbody>'+rows+'</tbody></table></div></div></div>';
+ }).join(''):'<div class="empty">No potion dose families match this search.</div>';
+}
+const previousRenderAll=renderAll;
+renderAll=function(){previousRenderAll();renderPotions()};
 
 wire();renderAll();timer=setInterval(refresh,60000);refresh();
 })();
