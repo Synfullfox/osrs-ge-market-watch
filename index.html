@@ -122,7 +122,7 @@ function flipScore(s){
  const depth=clamp01(Math.log(Math.max(50000,s.depth)/50000)/Math.log(5000000/50000))*100;
  const cash=cashStackValue();
  if(cash>0){
-  const impact=clamp01(Math.log1p(Math.max(0,flipPotential(s).returnPct))/Math.log1p(2))*100;
+  const impact=clamp01(Math.log1p(Math.max(0,flipPotential(s).returnPct))/Math.log1p(25))*100;
   return Math.round(impact*.40+roi*.15+liquidity*.20+balance*.10+freshness*.10+depth*.05);
  }
  return Math.round(roi*.35+liquidity*.25+balance*.15+freshness*.15+depth*.10);
@@ -157,7 +157,7 @@ renderFlips = function(){
  const q=$('flipSearch').value.trim().toLowerCase();
  const rows=market.mapping.map(stats).filter(s=>s.item.name.toLowerCase().includes(q)&&s.low&&s.high).sort((a,b)=>flipScore(b)-flipScore(a));
  const passing=rows.filter(s=>flipScore(s)>0);
- $('flipRows').innerHTML=passing.length?passing.slice(0,250).map(s=>row(s,'flip')).join(''):'<tr><td colspan="13" class="empty">No items currently meet the flip filters. Try the Market scanner to inspect any GE item.</td></tr>';
+ $('flipRows').innerHTML=passing.length?passing.slice(0,250).map(s=>row(s,'flip')).join(''):'<tr><td colspan="15" class="empty">No items currently meet the flip filters. Try the Market scanner to inspect any GE item.</td></tr>';
  $('flipCount').textContent=passing.length.toLocaleString()+' qualifying';
 };
 renderScanner = function(){
