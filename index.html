@@ -179,7 +179,7 @@ document.addEventListener('click',e=>{
  const dir=th.dataset.sortDirection==='asc'?'desc':'asc';
  headers.forEach(h=>{h.classList.remove('sort-asc','sort-desc');h.dataset.sortDirection='none';h.classList.add('sortable')});
  th.dataset.sortDirection=dir;th.classList.add(dir==='asc'?'sort-asc':'sort-desc');
- const value=row=>{const raw=(row.cells[idx]?.innerText||'').trim().replace(/,/g,'').replace(/\\s*GP$/i,'').replace(/[+%]/g,'');const m=raw.match(/^(-?\\d+(?:\\.\\d+)?)([KMB])?$/i);if(m)return Number(m[1])*({K:1e3,M:1e6,B:1e9}[(m[2]||'').toUpperCase()]||1);return raw.toLowerCase()};
+ const value=row=>{const raw=(row.cells[idx]?.innerText||'').trim().replace(/,/g,'').replace(/\s*GP$/i,'').replace(/[+%]/g,'');const m=raw.match(/^(-?\d+(?:\.\d+)?)([KMB])?$/i);if(m)return Number(m[1])*({K:1e3,M:1e6,B:1e9}[(m[2]||'').toUpperCase()]||1);return raw.toLowerCase()}
  const rows=[...body.rows].filter(r=>!r.classList.contains('detail-row'));
  rows.sort((a,b)=>{const x=value(a),y=value(b),cmp=typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),undefined,{numeric:true,sensitivity:'base'});return dir==='asc'?cmp:-cmp});
  rows.forEach(r=>body.appendChild(r));
