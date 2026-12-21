@@ -127,7 +127,7 @@ function toggleItemDetails(id,anchor){
  renderInlineHistory(detail.querySelector('.inline-detail'),id,'7d');
 }
 
-$('potionSearch').addEventListener('input',renderPotions);$('calcFamily').addEventListener('change',populateCalcDoses);$('calcSource').addEventListener('change',calculatePotionProfit);$('calcTarget').addEventListener('change',calculatePotionProfit);$('calcQty').addEventListener('input',calculatePotionProfit);$('calcBtn').addEventListener('click',calculatePotionProfit);
+$('potionSearch').addEventListener('input',renderPotions);
 document.body.addEventListener('click',e=>{const b=e.target.closest('[data-potion-toggle]');if(b){const el=$(b.dataset.potionToggle);if(el){el.classList.toggle('hide');b.textContent=el.classList.contains('hide')?'Show details':'Hide details';}}});
 
 function calcFamilyOptions(){const sel=$('calcFamily');if(!sel)return;const groups=potionGroups();const previous=sel.value;sel.innerHTML=groups.map(g=>'<option value="'+esc(norm(g.name))+'">'+esc(g.name)+'</option>').join('');if(groups.some(g=>norm(g.name)===previous))sel.value=previous;populateCalcDoses();}
@@ -171,7 +171,7 @@ function renderPotions(){
  }).join('')+'</tbody></table></div>':'<div class="empty">No potion families match this search.</div>';
 }
 const previousRenderAll=renderAll;
-renderAll=function(){previousRenderAll();renderPotions();calcFamilyOptions()};
+renderAll=function(){previousRenderAll();renderPotions()};
 
 document.addEventListener('click',e=>{
  const th=e.target.closest('th');if(!th)return;const table=th.closest('table');if(!table)return;
