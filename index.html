@@ -43,7 +43,7 @@
 <section id="tab-alerts" class="tabpage hide">
  <div class="panel"><div class="panel-head"><div><h2>Market alerts and trap checks</h2><p>Flags unusual movement for manual inspection. Alerts are not proof of manipulation or an instruction to trade.</p></div><button id="alertsRefresh">Recheck alerts</button></div><div id="alertRows" class="alert-grid"><div class="empty">Waiting for first market refresh…</div></div></div>
 </section>
-<section id="tab-potions" class="tabpage hide"><div class="panel"><div class="panel-head"><div><h2>Potion dose market</h2><p>All dose variants grouped by potion family. Open a family to compare prices and the best buy-to-decant-to-sell route.</p></div><div class="filters"><input id="potionSearch" placeholder="Search potion families…"></div></div><div class="inline-detail" style="margin:10px 0 14px"><h3 style="margin:0 0 5px;font-size:14px">Decanting profit calculator</h3><p class="small" style="margin-bottom:10px">Choose a potion, the dose you buy, the dose you sell, and how many source potions you plan to buy.</p><div class="filters"><label> Potion family <select id="calcFamily"></select></label><label>Buy dose <select id="calcSource"></select></label><label>Sell dose <select id="calcTarget"></select></label><label>Quantity to buy <input id="calcQty" type="number" min="1" step="1" value="10" style="width:100px"></label><button id="calcBtn" class="primary">Calculate</button></div><div id="calcResult" class="fineprint">Load market data to calculate estimated costs and returns.</div></div><div id="potionRows"><div class="empty">Waiting for market data…</div></div><p class="fineprint">Calculations assume doses can be decanted without loss. Routes compare the source variant current low price with target variant current high price, deducting estimated 2% GE sale tax. The calculator uses current reference quotes and is theoretical: check offers, volumes, GE limits and actual fills.</p></div></section>
+<section id="tab-potions" class="tabpage hide"><div class="panel"><div class="panel-head"><div><h2>Potion decanting opportunities</h2><p>Automatically tests dose-to-dose decanting routes using each source potion’s full four-hour GE buy limit. Sort by estimated maximum net profit to see the strongest theoretical opportunities first.</p></div><div class="filters"><input id="potionSearch" placeholder="Search potion families…"></div></div><div id="potionRows"><div class="empty">Waiting for market data…</div></div><p class="fineprint">Maximum profit assumes you buy the full four-hour GE limit of the source dose at its latest recorded low, decant without dose loss, and sell all resulting target-dose potions at the latest recorded high. Estimated 2% GE tax is deducted from each target potion sale. It does not model liquidity, price movement, offer competition, or whether the entire quantity can actually fill. Leftover doses that cannot form a complete target potion are excluded from proceeds.</p></div></section>
 <div id="historyBox" class="history-box hide"></div>
 <footer class="footer"><span>Source: <a href="https://oldschool.runescape.wiki/w/RuneScape:Real-time_Prices" target="_blank" rel="noopener">OSRS Wiki real-time prices API</a> · <a href="https://prices.runescape.wiki/" target="_blank" rel="noopener">Market data service</a></span><span id="footStatus">Public read-only market monitor · no personal data stored</span></footer>
 </div>
@@ -128,7 +128,7 @@ function toggleItemDetails(id,anchor){
 }
 
 $('potionSearch').addEventListener('input',renderPotions);$('calcFamily').addEventListener('change',populateCalcDoses);$('calcSource').addEventListener('change',calculatePotionProfit);$('calcTarget').addEventListener('change',calculatePotionProfit);$('calcQty').addEventListener('input',calculatePotionProfit);$('calcBtn').addEventListener('click',calculatePotionProfit);
-document.body.addEventListener('click',e=>{const b=e.target.closest('[data-potion-toggle]');if(b){const el=$(b.dataset.potionToggle);if(el)el.classList.toggle('hide');b.textContent=el&&!el.classList.contains('hide')?'Hide dose options':'Show dose options';}});
+document.body.addEventListener('click',e=>{const b=e.target.closest('[data-potion-toggle]');if(b){const el=$(b.dataset.potionToggle);if(el){el.classList.toggle('hide');b.textContent=el.classList.contains('hide')?'Show details':'Hide details';}}});
 
 function calcFamilyOptions(){const sel=$('calcFamily');if(!sel)return;const groups=potionGroups();const previous=sel.value;sel.innerHTML=groups.map(g=>'<option value="'+esc(norm(g.name))+'">'+esc(g.name)+'</option>').join('');if(groups.some(g=>norm(g.name)===previous))sel.value=previous;populateCalcDoses();}
 function populateCalcDoses(){const g=potionGroups().find(x=>norm(x.name)===$('calcFamily').value);const opts=g?Object.keys(g.variants).sort((a,b)=>Number(a)-Number(b)):[];for(const id of ['calcSource','calcTarget']){const el=$(id),old=el.value;el.innerHTML=opts.map(d=>'<option value="'+d+'">'+d+' dose</option>').join('');if(opts.includes(old))el.value=old;}if(opts.length&&$('calcSource').value===$('calcTarget').value&&opts.length>1)$('calcTarget').value=opts[opts.length-1];calculatePotionProfit();}
@@ -147,12 +147,13 @@ function potionGroups(){
 function potionRoute(g){
  let best=null;
  for(const [a,src] of Object.entries(g.variants)){
-  const da=Number(a),s=stats(src);if(!s.low||s.age>60)continue;
+  const da=Number(a),s=stats(src);if(!s.low||s.age>60||s.limit<=0)continue;
   for(const [b,dst] of Object.entries(g.variants)){
-   const db=Number(b),t=stats(dst);if(!t.high||t.age>60)continue;
-   const gcd=(x,y)=>y?gcd(y,x%y):x,lcm=da*db/gcd(da,db);
-   const buyCount=lcm/da,sellCount=lcm/db,cost=buyCount*s.low,revenue=sellCount*(t.high-tax(t.high)),profit=revenue-cost;
-   const r={source:src,target:dst,ss:s,ts:t,buyCount,sellCount,doses:lcm,cost,revenue,profit,roi:cost?profit/cost*100:null};
+   const db=Number(b),t=stats(dst);if(da===db||!t.high||t.age>60)continue;
+   const buyCount=s.limit,totalDoses=buyCount*da,sellCount=Math.floor(totalDoses/db),leftover=totalDoses%db;
+   if(sellCount<=0)continue;
+   const cost=buyCount*s.low,taxTotal=sellCount*tax(t.high),revenue=sellCount*t.high-taxTotal,profit=revenue-cost;
+   const r={source:src,target:dst,ss:s,ts:t,buyCount,sellCount,totalDoses,leftover,cost,revenue,taxTotal,profit,roi:cost?profit/cost*100:null};
    if(!best||r.profit>best.profit)best=r;
   }
  }
@@ -160,17 +161,14 @@ function potionRoute(g){
 }
 function renderPotions(){
  const q=$('potionSearch').value.trim().toLowerCase();
- const groups=potionGroups().filter(g=>!q||g.name.toLowerCase().includes(q));
- $('potionRows').innerHTML=groups.length?groups.map((g,i)=>{
-  const route=potionRoute(g),id='potion-'+i;
-  const summary=route&&route.profit>0?'<span class="pill good">Best route +'+fmt(route.profit)+' GP / '+route.doses+' doses</span>':'<span class="pill warn">No profitable route at current quotes</span>';
-  const rows=Object.entries(g.variants).sort((a,b)=>Number(a[0])-Number(b[0])).map(([dose,it])=>{
-   const s=stats(it),unit=s.low?s.low/Number(dose):null;
-   return '<tr><td><span class="itemname item-link" data-item-detail="'+it.id+'">'+esc(it.name)+'</span></td><td>'+fmt(s.low)+'</td><td>'+fmt(s.high)+'</td><td>'+(unit===null?'—':gp(unit)+'/dose')+'</td><td>'+fmt(s.hv)+' / '+fmt(s.lv)+'</td><td>'+ageLabel(s.age)+'</td><td><span class="small">Click item name for chart</span></td></tr>';
-  }).join('');
-  const rec=route?'<div class="alert info"><strong>'+(route.profit>0?'Best theoretical decant route':'Best available route (unprofitable)')+'</strong><span class="small">Buy '+route.buyCount+' × '+esc(route.source.name)+' at '+fmt(route.ss.low)+' GP each; decant '+route.doses+' doses; sell '+route.sellCount+' × '+esc(route.target.name)+' at '+fmt(route.ts.high)+' GP each. Cost: '+fmt(route.cost)+' GP · after-tax proceeds: '+fmt(route.revenue)+' GP · net: <b class="'+(route.profit>0?'good':'bad')+'">'+(route.profit>0?'+':'')+fmt(route.profit)+' GP</b> ('+pct(route.roi,2)+').</span></div>':'<p class="small">Insufficient fresh prices to calculate a route.</p>';
-  return '<div class="panel" style="margin:9px 0;padding:12px"><div class="panel-head"><div><h3 style="margin:0 0 5px;font-size:14px">'+esc(g.name)+'</h3>'+summary+'</div><button data-potion-toggle="'+id+'">Show dose options</button></div><div id="'+id+'" class="hide">'+rec+'<div class="table-wrap"><table style="min-width:650px"><thead><tr><th>Dose option</th><th>Buy low</th><th>Sell high</th><th>Buy low / dose</th><th>1h volume</th><th>Quote age</th><th>History</th></tr></thead><tbody>'+rows+'</tbody></table></div></div></div>';
- }).join(''):'<div class="empty">No potion dose families match this search.</div>';
+ const groups=potionGroups().filter(g=>!q||g.name.toLowerCase().includes(q)).map(g=>({g,route:potionRoute(g)})).sort((a,b)=>(b.route?.profit??-Infinity)-(a.route?.profit??-Infinity));
+ $('potionRows').innerHTML=groups.length?'<div class="table-wrap"><table style="min-width:950px"><thead><tr><th>Potion family</th><th>Best decant route</th><th>Source buy limit / 4h</th><th>Sellable output</th><th>Estimated max net profit</th><th>Net ROI</th><th>Details</th></tr></thead><tbody>'+groups.map(({g,route},i)=>{
+  const id='potion-'+i,profit=route?route.profit:null;
+  const routeText=route?esc(route.source.name)+' → '+esc(route.target.name):'Insufficient fresh quotes';
+  const details=route?'<div class="alert '+(route.profit>0?'info':'medium')+'"><strong>'+(route.profit>0?'Best full-limit decant route':'Best available full-limit route (unprofitable)')+'</strong><span class="small">Buy '+fmt(route.buyCount)+' × '+esc(route.source.name)+' at '+fmt(route.ss.low)+' GP each. Total cost: '+fmt(route.cost)+' GP. Decant into '+fmt(route.totalDoses)+' doses, then sell '+fmt(route.sellCount)+' × '+esc(route.target.name)+' at '+fmt(route.ts.high)+' GP each. Estimated sale tax: '+fmt(route.taxTotal)+' GP. After-tax proceeds: '+fmt(route.revenue)+' GP. Estimated net: <b class="'+(route.profit>=0?'good':'bad')+'">'+(route.profit>0?'+':'')+fmt(route.profit)+' GP</b> ('+pct(route.roi,2)+'). '+(route.leftover?fmt(route.leftover)+' leftover dose(s) not sold.':'No leftover doses.')+'</span></div>':'<p class="small">No route can be calculated until both source and target have fresh quotes and the source has a buy limit.</p>';
+  const variants=Object.entries(g.variants).sort((a,b)=>Number(a[0])-Number(b[0])).map(([dose,it])=>{const s=stats(it);return '<tr><td><span class="itemname item-link" data-item-detail="'+it.id+'">'+esc(it.name)+'</span></td><td>'+fmt(s.low)+'</td><td>'+fmt(s.high)+'</td><td>'+fmt(s.limit)+'</td><td>'+fmt(s.hv)+' / '+fmt(s.lv)+'</td><td>'+ageLabel(s.age)+'</td></tr>'}).join('');
+  return '<tr><td><strong>'+esc(g.name)+'</strong></td><td>'+routeText+'</td><td>'+(route?fmt(route.buyCount):'—')+'</td><td>'+(route?fmt(route.sellCount)+' potions':'—')+'</td><td class="'+(profit===null?'':profit>=0?'good':'bad')+'">'+(profit===null?'—':(profit>0?'+':'')+fmt(profit)+' GP')+'</td><td>'+(route?pct(route.roi,2):'—')+'</td><td><button data-potion-toggle="'+id+'">Show details</button></td></tr><tr class="hide" id="'+id+'"><td colspan="7"><div class="inline-detail">'+details+'<div class="table-wrap"><table style="min-width:650px"><thead><tr><th>Dose option</th><th>Buy low</th><th>Sell high</th><th>GE limit / 4h</th><th>1h buy / sell volume</th><th>Quote age</th></tr></thead><tbody>'+variants+'</tbody></table></div></div></td></tr>';
+ }).join('')+'</tbody></table></div>':'<div class="empty">No potion families match this search.</div>';
 }
 const previousRenderAll=renderAll;
 renderAll=function(){previousRenderAll();renderPotions();calcFamilyOptions()};
