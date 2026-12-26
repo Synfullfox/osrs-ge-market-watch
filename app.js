@@ -1,8 +1,8 @@
 (()=>{'use strict';
 const API='https://prices.runescape.wiki/api/v2/osrs';
 const TAX=.02,TAX_CAP=5000000;
-const preferredInvestItems=['Bucket of sand','Grimy ranarr weed','Grimy snapdragon','Grimy torstol','Crushed nest','Snape grass',"Zulrah's scales",'Celastrus sapling','Grimy lantadyme','Grimy toadflax','Dragon bones','Coal','Magic logs','Mahogany plank','Ultracompost','Giant seaweed','Grimy harralander','Grimy avantoe','Grimy irit','Grimy cadantine','Grimy kwuarm','Pure essence'];;
-let investItems=[...preferredInvestItems]
+const preferredInvestItems=['Bucket of sand','Grimy ranarr weed','Grimy snapdragon','Grimy torstol','Crushed nest','Snape grass',"Zulrah's scales",'Celastrus sapling','Grimy lantadyme','Grimy toadflax','Dragon bones','Coal','Magic logs','Mahogany plank','Ultracompost','Giant seaweed','Grimy harralander','Grimy avantoe','Grimy irit','Grimy cadantine','Grimy kwuarm','Pure essence' ];
+let investItems=[...preferredInvestItems];
 const flipItems=['Saradomin brew(4)','Blighted super restore(4)','Super attack(4)','Super restore(4)','Grimy harralander','Grimy toadflax','Grimy avantoe','Grimy irit','Grimy cadantine','Grimy kwuarm','Grimy lantadyme','Grimy torstol','Grimy ranarr weed','Grimy snapdragon','Blood rune','Death rune','Nature rune','Chaos rune',"Zulrah's scales",'Snape grass'];
 const blocked=/\b(feather|bow|sword|staff|armou?r|platebody|platelegs|helm|helmet|shield|whip|dagger|scimitar|spear|halberd|crossbow|warhammer|maul|axe|pickaxe|cape|boots|gloves|vambraces|ring|amulet|necklace|robe|tunic|chaps|coif|hood|mask|godsword|banner|ornament kit)\b/i;
 const commodity=/\b(grimy|seed|sapling|rune|potion|brew|restore|grass|compost|log|plank|ore|bar|bone|sand|seaweed|scale|nest|hide|leather|essence|cloth|cannonball|bolt|arrow|dart|fish|shark|karambwan|wine|dust|ashes|flax|bark|brick|tar|oil|resin|shard|splinter|uncut|herb|root|sap|coal)\b/i;
