@@ -123,7 +123,11 @@ function updateAlertSignals(){
   if(s.deviation!==null&&Math.abs(s.deviation)>=5&&s.vol5>=80)found.push({type:'price divergence',title:it.name+' · sustained short-term price divergence',body:'The 5-minute midpoint differs from the 1-hour midpoint by '+pct(s.deviation)+', with '+fmt(s.vol5)+' trades recorded in the latest five minutes.',value:Math.abs(s.deviation),level:Math.abs(s.deviation)>=10?'high':'medium'});
   if(s.volRatio>=4&&s.vol5>=100&&s.vol1>=200)found.push({type:'volume spike',title:it.name+' · sustained unusual trading activity',body:'Recent 5-minute volume is '+s.volRatio.toFixed(1)+'× its 1-hour per-five-minute average ('+fmt(s.vol5)+' units).',value:s.volRatio,level:s.volRatio>=8?'high':'medium'});
   if(s.net>0&&s.roi>=12&&(s.balance<.25||s.depth<100000))found.push({type:'liquidity warning',title:it.name+' · wide spread with weak liquidity',body:'The quoted net spread is '+pct(s.roi,1)+' but two-sided volume is imbalanced or the hourly depth proxy is shallow. Do not assume the margin is executable.',value:s.roi,level:s.roi>=20?'high':'medium'});
-  for(const candidate of found){const key=String(it.id)+':'+candidate.type,prior=alertSignals[key];next[key]={...candidate,itemId:String(it.id),count:prior&&now-Number(prior.lastSeen)<=180000?Math.min(99,prior.count+1):1,lastSeen:now}}
+  if(found.length){
+   found.sort((a,b)=>(b.level==='high'?1:0)-(a.level==='high'?1:0)||b.value-a.value);
+   const key=String(it.id),prior=alertSignals[key],highest=found[0];
+   next[key]={type:'combined',title:it.name+' · '+found.map(x=>x.type).join(' + '),body:found.map(x=>x.body).join(' '),value:Math.max(...found.map(x=>x.value)),level:found.some(x=>x.level==='high')?'high':'medium',itemId:key,count:prior&&now-Number(prior.lastSeen)<=180000?Math.min(99,prior.count+1):1,lastSeen:now};
+  }
  }
  alertSignals=next;alertScanCount=scanned;saveAlertSignals();
 }
