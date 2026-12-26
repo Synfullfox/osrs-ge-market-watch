@@ -76,7 +76,7 @@ assert.equal(api.stats(item), stat, 'market stats should be memoized between ren
 assert.equal(api.executionConfidence(stat), 60, 'confidence score should reflect freshness, volume, balance and spread');
 
 api.renderScanner();
-assert.equal((elements.scanRows.innerHTML.match(/<td\\b/g) || []).length, 12, 'scanner rows should align with all 12 headings');
+assert.equal((elements.scanRows.innerHTML.match(/<td\b/g) || []).length, 12, 'scanner rows should align with all 12 headings');
 
 api.resetAlerts();
 api.updateAlertSignals();
