@@ -95,12 +95,19 @@ const fmt=n=>n===null||n===undefined||!Number.isFinite(Number(n))?'—':Math.rou
 const gp=n=>n===null||n===undefined||!Number.isFinite(Number(n))?'—':Math.abs(n)>=1e9?(n/1e9).toFixed(2)+'B':Math.abs(n)>=1e6?(n/1e6).toFixed(2)+'M':Math.abs(n)>=1e3?(n/1e3).toFixed(1)+'K':fmt(n)+' GP';
 const pct=(n,d=1)=>Number.isFinite(n)?(n>=0?'+':'')+n.toFixed(d)+'%':'—';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const tax=p=>Math.min(TAX_CAP,Math.floor(Math.max(0,Number(p)||0)*TAX));
+const taxExemptNames=new Set([
+ 'Old school bond','Energy potion(1)','Energy potion(2)','Energy potion(3)','Energy potion(4)',
+ 'Bronze arrow','Bronze dart','Iron arrow','Iron dart','Mind rune','Steel arrow','Steel dart',
+ 'Bass','Bread','Cake','Cooked chicken','Cooked meat','Herring','Lobster','Mackerel','Meat pie','Pike','Salmon','Shrimps','Tuna',
+ 'Ardougne teleport','Ardougne teleport (tablet)','Camelot teleport','Camelot teleport (tablet)','Civitas illa fortis teleport','Civitas illa fortis teleport (tablet)','Falador teleport','Falador teleport (tablet)','Games necklace(8)','Kourend castle teleport','Kourend castle teleport (tablet)','Lumbridge teleport','Lumbridge teleport (tablet)','Ring of dueling(8)','Teleport to house','Teleport to house (tablet)','Varrock teleport','Varrock teleport (tablet)',
+ 'Chisel','Gardening trowel','Glassblowing pipe','Hammer','Needle','Pestle and mortar','Rake','Saw','Secateurs','Seed dibber','Shears','Spade','Watering can','Watering can(0)'
+].map(norm));
+const tax=(p,item)=>{const name=typeof item==='string'?item:item?.name;if(name&&taxExemptNames.has(norm(name)))return 0;return Math.min(TAX_CAP,Math.floor(Math.max(0,Number(p)||0)*TAX))};
 const ageMin=t=>t?Math.max(0,(Date.now()-Number(t)*1000)/60000):Infinity;
 const ageLabel=m=>!Number.isFinite(m)?'No data':m<1?'<1m':m<60?Math.floor(m)+'m':m<1440?Math.floor(m/60)+'h':Math.floor(m/1440)+'d';
 const ageClass=m=>m<=15?'good':m<=60?'warn':'bad';
 function byName(name){return market.byName[norm(name)]||null}
-function stats(it){const id=String(it.id),q=market.latest[id]||{},h=market.h1[id]||{},m=market.m5[id]||{};const low=Number(q.low)||null,high=Number(q.high)||null;const hv=Number(h.highPriceVolume)||0,lv=Number(h.lowPriceVolume)||0,minVol=Math.min(hv,lv),maxVol=Math.max(hv,lv);const depth=minVol*(low||0);const net=low&&high?high-tax(high)-low:null;const roi=net!==null&&low>0?net/low*100:null;const age=Math.max(ageMin(q.lowTime),ageMin(q.highTime));const midH=Number(h.avgHighPrice)>0&&Number(h.avgLowPrice)>0?(Number(h.avgHighPrice)+Number(h.avgLowPrice))/2:null;const mid5=Number(m.avgHighPrice)>0&&Number(m.avgLowPrice)>0?(Number(m.avgHighPrice)+Number(m.avgLowPrice))/2:null;const deviation=midH&&mid5?(mid5/midH-1)*100:null;const limit=Number(it.limit)||0;const limitGP=limit*(low||0);const limitNet=net!==null?net*limit:null;const balance=maxVol?minVol/maxVol:0;const vol5=(Number(m.highPriceVolume)||0)+(Number(m.lowPriceVolume)||0);const vol1=hv+lv;const volRatio=vol1>0?vol5/(vol1/12):0;const suggestedInvest=minVol>0&&limit>0?Math.min(limit,Math.max(1,Math.floor(minVol*.25))):0;const suggestedFlip=minVol>0&&limit>0?Math.min(limit,Math.max(1,Math.floor(minVol))):0;return{item:it,low,high,hv,lv,minVol,maxVol,depth,net,roi,age,midH,mid5,deviation,limit,limitGP,limitNet,balance,vol5,vol1,volRatio,suggestedInvest,suggestedFlip,lowTime:q.lowTime,highTime:q.highTime}}
+function stats(it){const id=String(it.id),q=market.latest[id]||{},h=market.h1[id]||{},m=market.m5[id]||{};const low=Number(q.low)||null,high=Number(q.high)||null;const hv=Number(h.highPriceVolume)||0,lv=Number(h.lowPriceVolume)||0,minVol=Math.min(hv,lv),maxVol=Math.max(hv,lv);const depth=minVol*(low||0);const net=low&&high?high-tax(high,it)-low:null;const roi=net!==null&&low>0?net/low*100:null;const age=Math.max(ageMin(q.lowTime),ageMin(q.highTime));const midH=Number(h.avgHighPrice)>0&&Number(h.avgLowPrice)>0?(Number(h.avgHighPrice)+Number(h.avgLowPrice))/2:null;const mid5=Number(m.avgHighPrice)>0&&Number(m.avgLowPrice)>0?(Number(m.avgHighPrice)+Number(m.avgLowPrice))/2:null;const deviation=midH&&mid5?(mid5/midH-1)*100:null;const limit=Number(it.limit)||0;const limitGP=limit*(low||0);const limitNet=net!==null?net*limit:null;const balance=maxVol?minVol/maxVol:0;const vol5=(Number(m.highPriceVolume)||0)+(Number(m.lowPriceVolume)||0);const vol1=hv+lv;const volRatio=vol1>0?vol5/(vol1/12):0;const suggestedInvest=minVol>0&&limit>0?Math.min(limit,Math.max(1,Math.floor(minVol*.25))):0;const suggestedFlip=minVol>0&&limit>0?Math.min(limit,Math.max(1,Math.floor(minVol))):0;return{item:it,low,high,hv,lv,minVol,maxVol,depth,net,roi,age,midH,mid5,deviation,limit,limitGP,limitNet,balance,vol5,vol1,volRatio,suggestedInvest,suggestedFlip,lowTime:q.lowTime,highTime:q.highTime}}
 function parseGp(value){
  const raw=String(value||'').trim().toLowerCase().replace(/,/g,'').replace(/\s+/g,'');
  if(!raw)return 0;
@@ -240,7 +247,7 @@ function potionRoute(g){
   for(const [b,dst] of Object.entries(g.variants)){
    const db=Number(b),t=stats(dst);if(!t.high||t.age>60)continue;
    const gcd=(x,y)=>y?gcd(y,x%y):x,lcm=da*db/gcd(da,db);
-   const buyCount=lcm/da,sellCount=lcm/db,cost=buyCount*s.low,revenue=sellCount*(t.high-tax(t.high)),profit=revenue-cost;
+   const buyCount=lcm/da,sellCount=lcm/db,cost=buyCount*s.low,revenue=sellCount*(t.high-tax(t.high,t.item)),profit=revenue-cost;
    const rawSuggested=s.minVol>0&&t.minVol>0?Math.max(0,Math.min(s.limit,Math.floor(s.minVol*.10),Math.floor(Math.floor(t.minVol*.10)*db/da))):0;const suggestedBuy=Math.floor(rawSuggested/buyCount)*buyCount;const batches=suggestedBuy/buyCount;const attainableProfit=batches*profit;const r={source:src,target:dst,ss:s,ts:t,buyCount,sellCount,doses:lcm,cost,revenue,profit,roi:cost?profit/cost*100:null,suggestedBuy,batches,attainableProfit,attainableCost:batches*cost};
    if(!best||r.attainableProfit>best.attainableProfit)best=r;
   }
