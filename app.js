@@ -94,7 +94,31 @@ function wire(){document.querySelectorAll('.tab').forEach(b=>b.addEventListener(
 let flipPage=1,flipSort={index:6,direction:'desc'};
 const flipPageSize=10;
 const investmentTrends={};let investmentTrendLoading=false;
-async function loadInvestmentTrends(){if(investmentTrendLoading||!market.mapping.length)return;investmentTrendLoading=true;const items=getItems(investItems);let cursor=0;async function worker(){while(cursor<items.length){const it=items[cursor++],id=String(it.id);if(investmentTrends[id])continue;try{const d=await json(API+'/timeseries?id='+id+'&lookback=30d'),pts=(d.data||[]).filter(p=>Number(p.avgHighPrice)>0||Number(p.avgLowPrice)>0).map(p=>({t:Number(p.timestamp),v:((Number(p.avgHighPrice)||Number(p.avgLowPrice))+(Number(p.avgLowPrice)||Number(p.avgHighPrice)))/2})).filter(p=>p.t&&p.v>0);const now=Date.now()/1000,current=pts.at(-1)?.v||null;const change=days=>{if(!current)return null;const target=now-days*86400;let old=null;for(const p of pts){if(p.t<=target)old=p;else break}return old?((current/old.v)-1)*100:null};investmentTrends[id]={'24h':change(1),'7d':change(7),'30d':change(30)};}catch(e){investmentTrends[id]={'24h':null,'7d':null,'30d':null};}}renderInvest();}await Promise.all([worker(),worker(),worker()]);investmentTrendLoading=false;}
+const INVEST_TREND_CACHE_KEY='osrsGeInvestmentTrendsV1';
+function restoreInvestmentTrendCache(){
+ try{const saved=JSON.parse(localStorage.getItem(INVEST_TREND_CACHE_KEY)||'{}');for(const [id,value] of Object.entries(saved)){if(value&&Number.isFinite(Number(value.savedAt)))investmentTrends[id]=value}}catch(e){}
+}
+function saveInvestmentTrendCache(){try{localStorage.setItem(INVEST_TREND_CACHE_KEY,JSON.stringify(investmentTrends))}catch(e){}}
+async function loadInvestmentTrends(){
+ if(investmentTrendLoading||!market.mapping.length)return;
+ investmentTrendLoading=true;const items=getItems(investItems);let cursor=0;
+ async function worker(){
+  while(cursor<items.length){
+   const it=items[cursor++],id=String(it.id),cached=investmentTrends[id];
+   if(cached&&Date.now()-Number(cached.savedAt||0)<6*60*60*1000)continue;
+   try{
+    const d=await json(API+'/timeseries?id='+id+'&lookback=30d'),pts=(d.data||[]).filter(p=>Number(p.avgHighPrice)>0||Number(p.avgLowPrice)>0).map(p=>({t:Number(p.timestamp),v:((Number(p.avgHighPrice)||Number(p.avgLowPrice))+(Number(p.avgLowPrice)||Number(p.avgHighPrice)))/2})).filter(p=>p.t&&p.v>0);
+    const now=Date.now()/1000,current=pts.at(-1)?.v||null;
+    const change=days=>{if(!current)return null;const target=now-days*86400;let old=null;for(const p of pts){if(p.t<=target)old=p;else break}return old?((current/old.v)-1)*100:null};
+    investmentTrends[id]={'24h':change(1),'7d':change(7),'30d':change(30),savedAt:Date.now()};
+    saveInvestmentTrendCache();
+   }catch(e){if(!cached)investmentTrends[id]={'24h':null,'7d':null,'30d':null,savedAt:0}}
+  }
+  renderInvest();
+ }
+ await Promise.all([worker(),worker(),worker()]);
+ investmentTrendLoading=false;
+}
 function flipSortValue(s,index){
  const p=flipPotential(s);
  return [s.item.name,s.low,s.high,s.net,p.qty,p.profit,p.returnPct][index];
@@ -224,5 +248,5 @@ document.addEventListener('click',e=>{
 });
 document.querySelectorAll('table thead th').forEach(th=>th.classList.add('sortable'));
 
-wire();if(restoreMarketCache()){renderAll();$('statusDot').className='dot';$('statusText').textContent='Showing saved market snapshot · refreshing';$('lastRefresh').textContent=new Date(market.lastUpdated).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});$('dataHint').textContent='Cached snapshot · refresh in progress';$('footStatus').textContent='Cached market snapshot from '+new Date(market.lastUpdated).toLocaleString()+' · verifying live data…'}else renderAll();timer=setInterval(refresh,60000);refresh();
+wire();restoreInvestmentTrendCache();if(restoreMarketCache()){renderAll();$('statusDot').className='dot';$('statusText').textContent='Showing saved market snapshot · refreshing';$('lastRefresh').textContent=new Date(market.lastUpdated).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});$('dataHint').textContent='Cached snapshot · refresh in progress';$('footStatus').textContent='Cached market snapshot from '+new Date(market.lastUpdated).toLocaleString()+' · verifying live data…'}else renderAll();timer=setInterval(refresh,60000);refresh();
 })();
