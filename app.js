@@ -55,6 +55,16 @@ function flipPotential(s,planner=false){
  return{qty,cost,profit,returnPct:cash>0?profit/cash*100:null};
 }
 const MIN_STACK_RETURN=.0005;
+function executionConfidence(s){
+ let score=0;
+ if(s.age<=15)score+=20;else if(s.age<=60)score+=14;else if(s.age<=180)score+=6;
+ if(s.minVol>=1000)score+=25;else if(s.minVol>=250)score+=20;else if(s.minVol>=50)score+=12;else if(s.minVol>=20)score+=5;
+ if(s.balance>=.5)score+=20;else if(s.balance>=.25)score+=14;else if(s.balance>=.1)score+=7;
+ if(s.roi!==null){if(s.roi<=3)score+=20;else if(s.roi<=8)score+=14;else if(s.roi<=15)score+=7}
+ if(s.depth>=1000000)score+=15;else if(s.depth>=250000)score+=10;else if(s.depth>=100000)score+=5;
+ return Math.min(100,score);
+}
+function executionConfidenceLabel(s){const score=executionConfidence(s);return{score,label:score>=75?'High':score>=50?'Medium':'Low',className:score>=75?'good':score>=50?'warn':'bad'}}
 function flipScore(s){
  if(!s.low||!s.high||s.net===null||s.net<=0||s.age>180||s.limit<=0||s.minVol<1)return 0;
  const p=flipPotential(s),cash=cashStackValue(),clamp01=x=>Math.max(0,Math.min(1,x));
@@ -82,7 +92,15 @@ function investScore(s){
 async function json(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('Market API returned HTTP '+r.status);return r.json()}
 async function refresh(){if(busy)return;busy=true;$('refreshBtn').disabled=true;$('statusText').textContent='Refreshing market feed…';$('statusDot').className='dot';try{const [latest,h1,m5]=await Promise.all([json(API+'/latest'),json(API+'/1h'),json(API+'/5m')]);if(!market.mapping.length){market.mapping=await json(API+'/mapping');market.byId={};market.byName={};for(const it of market.mapping){market.byId[String(it.id)]=it;market.byName[norm(it.name)]=it}}market.latest=latest.data||latest;market.h1=h1.data||h1;market.m5=m5.data||m5;market.statsCache={};updateInvestmentUniverse();market.lastUpdated=Date.now();updateAlertSignals();market.stale=false;market.error=null;saveMarketCache();$('statusDot').className='dot ok';$('statusText').textContent='Live market feed connected';$('lastRefresh').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});$('dataHint').textContent='Latest trades + 1h / 5m aggregates';$('footStatus').textContent='Last successful market refresh: '+new Date().toLocaleString();renderAll()}catch(e){market.error=e.message;if(market.lastUpdated){market.stale=true;$('statusDot').className='dot bad';$('statusText').textContent='Showing cached data · refresh failed';$('dataHint').textContent='Cached snapshot · last updated '+new Date(market.lastUpdated).toLocaleString();$('footStatus').textContent='Refresh failed: '+e.message+' · Displaying last successful snapshot.'}else{$('statusDot').className='dot bad';$('statusText').textContent='Market feed unavailable';$('dataHint').textContent=e.message;$('footStatus').textContent='Unable to refresh: '+e.message}renderAll()}finally{busy=false;$('refreshBtn').disabled=false}}
 function getItems(names){return names.map(byName).filter(Boolean)}
-function row(s,mode){const score=mode==='flip'?flipScore(s):investScore(s),potential=flipPotential(s),cash=cashStackValue();if(mode==='invest'){const qty=s.suggestedInvest,trend=investmentTrends[String(s.item.id)]||{};return '<tr><td><span class="itemname item-link" data-item-detail="'+s.item.id+'">'+esc(s.item.name)+'</span><span class="small">'+(s.item.members?'Members':'F2P')+' · score '+(score||'—')+'</span></td><td>'+fmt(s.low)+'</td><td>'+fmt(s.high)+'</td>'+['24h','7d','30d'].map(k=>'<td class="'+(trend[k]>0?'good':trend[k]<0?'bad':'')+'">'+(trend[k]===undefined?'<span class="small">Loading…</span>':trend[k]===null?'—':pct(trend[k],1))+'</td>').join('')+'<td>'+fmt(qty)+'</td><td>'+gp(qty*s.low)+'</td></tr>';}return '<tr><td><span class="itemname item-link" data-item-detail="'+s.item.id+'">'+esc(s.item.name)+'</span><span class="small">'+(s.item.members?'Members':'F2P')+' · score '+(score||'—')+'</span></td><td>'+fmt(s.low)+'</td><td>'+fmt(s.high)+'</td><td class="'+(s.net>0?'good':'bad')+'">'+(s.net===null?'—':(s.net>0?'+':'')+fmt(s.net)+' GP')+'</td><td>'+fmt(cash>0?potential.qty:s.suggestedFlip)+'</td><td class="'+(potential.profit>0?'good':'')+'">'+(cash>0?(potential.profit>0?'+':'')+gp(potential.profit):'Enter cash stack')+'</td><td class="'+(potential.returnPct>0?'good':'bad')+'">'+(cash>0?pct(potential.returnPct,3):'Enter cash stack')+'</td></tr>'}
+function row(s,mode){
+ const score=mode==='flip'?flipScore(s):investScore(s),potential=flipPotential(s),cash=cashStackValue();
+ if(mode==='invest'){
+  const qty=s.suggestedInvest,trend=investmentTrends[String(s.item.id)]||{};
+  return '<tr><td><span class="itemname item-link" data-item-detail="'+s.item.id+'">'+esc(s.item.name)+'</span><span class="small">'+(s.item.members?'Members':'F2P')+' · score '+(score||'—')+'</span></td><td>'+fmt(s.low)+'</td><td>'+fmt(s.high)+'</td>'+['24h','7d','30d'].map(k=>'<td class="'+(trend[k]>0?'good':trend[k]<0?'bad':'')+'">'+(trend[k]===undefined?'<span class="small">Loading…</span>':trend[k]===null?'—':pct(trend[k],1))+'</td>').join('')+'<td>'+fmt(qty)+'</td><td>'+gp(qty*s.low)+'</td></tr>';
+ }
+ const confidence=executionConfidenceLabel(s);
+ return '<tr><td><span class="itemname item-link" data-item-detail="'+s.item.id+'">'+esc(s.item.name)+'</span><span class="small">'+(s.item.members?'Members':'F2P')+' · score '+(score||'—')+'</span></td><td>'+fmt(s.low)+'</td><td>'+fmt(s.high)+'</td><td class="'+(s.net>0?'good':'bad')+'">'+(s.net===null?'—':(s.net>0?'+':'')+fmt(s.net)+' GP')+'</td><td>'+fmt(cash>0?potential.qty:s.suggestedFlip)+'</td><td class="'+(potential.profit>0?'good':'')+'">'+(cash>0?(potential.profit>0?'+':'')+gp(potential.profit):'Enter cash stack')+'</td><td class="'+(potential.returnPct>0?'good':'bad')+'">'+(cash>0?pct(potential.returnPct,3):'Enter cash stack')+'</td><td><span class="pill '+confidence.className+'">'+confidence.label+' · '+confidence.score+'</span></td></tr>';
+}
 function renderInvest(){const q=$('investSearch').value.toLowerCase();const rows=getItems(investItems).map(stats).filter(s=>s.item.name.toLowerCase().includes(q)).sort((a,b)=>investScore(b)-investScore(a));$('investRows').innerHTML=rows.length?rows.map(s=>row(s,'invest')).join(''):'<tr><td colspan="8" class="empty">No matching item data is available yet.</td></tr>'}
 function isCommodity(it){return !blocked.test(it.name)&&commodity.test(it.name)&&!/^feather$/i.test(it.name)&&Number(it.limit)>0}
 let alertSignals={};let alertScanCount=0;
@@ -143,7 +161,7 @@ async function loadInvestmentTrends(){
 }
 function flipSortValue(s,index){
  const p=flipPotential(s);
- return [s.item.name,s.low,s.high,s.net,p.qty,p.profit,p.returnPct][index];
+ return [s.item.name,s.low,s.high,s.net,p.qty,p.profit,p.returnPct,executionConfidence(s)][index];
 }
 function renderFlips(){
  const q=$('flipSearch').value.trim().toLowerCase();
@@ -156,7 +174,7 @@ function renderFlips(){
  const pageCount=Math.max(1,Math.ceil(passing.length/flipPageSize));
  flipPage=Math.min(Math.max(1,flipPage),pageCount);
  const start=(flipPage-1)*flipPageSize,visible=passing.slice(start,start+flipPageSize);
- $('flipRows').innerHTML=visible.length?visible.map(s=>row(s,'flip')).join(''):'<tr><td colspan="7" class="empty">No items currently meet the flip filters. Try the Market scanner to inspect any GE item.</td></tr>';
+ $('flipRows').innerHTML=visible.length?visible.map(s=>row(s,'flip')).join(''):'<tr><td colspan="8" class="empty">No items currently meet the flip filters. Try the Market scanner to inspect any GE item.</td></tr>';
  $('flipCount').textContent=passing.length.toLocaleString()+' qualifying';
  $('flipPageInfo').textContent=passing.length?('Page '+flipPage+' of '+pageCount+' · '+(start+1)+'–'+Math.min(start+flipPageSize,passing.length)+' of '+passing.length):'Page 1 of 1 · 0 items';
  document.querySelectorAll('#flipPagination [data-flip-page]').forEach(b=>{b.disabled=passing.length===0||(b.dataset.flipPage==='first'||b.dataset.flipPage==='prev'?flipPage===1:b.dataset.flipPage==='last'||b.dataset.flipPage==='next'?flipPage===pageCount:false)});
