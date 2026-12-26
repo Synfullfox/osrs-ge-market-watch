@@ -9,6 +9,7 @@ const marker = "document.querySelectorAll('table thead th')";
 const cut = source.indexOf(marker);
 assert.notEqual(cut, -1, 'app.js test seam must remain before browser startup');
 
+const storage = new Map();
 const elements = {
   scanMode: { value: 'all' },
   scanSearch: { value: '' },
@@ -28,7 +29,7 @@ const document = {
 };
 const sandbox = {
   document,
-  localStorage: { getItem() { return null; }, setItem() {} },
+  localStorage: { getItem(key) { return storage.get(key) || null; }, setItem(key, value) { storage.set(key, value); } },
   console,
   Date,
   Math,
@@ -48,7 +49,7 @@ vm.createContext(sandbox);
 const exposed = source.slice(0, cut) + `
 globalThis.__marketTest = {
   tax, stats, parseGp, market, renderScanner, updateAlertSignals, renderAlerts,
-  executionConfidence, investScore, investmentTrends,
+  executionConfidence, investScore, investmentTrends, favorites, toggleFavorite,
   resetAlerts() { alertSignals = {}; }
 };
 })();
@@ -74,6 +75,14 @@ assert.equal(stat.net, 18, 'net profit should deduct rounded-down GE tax');
 assert.equal(stat.limitNet, 36000, 'full-limit profit should use net per item');
 assert.equal(api.stats(item), stat, 'market stats should be memoized between renders');
 assert.equal(api.executionConfidence(stat), 60, 'confidence score should reflect freshness, volume, balance and spread');
+const baselineInvestmentScore = api.investScore(stat);
+api.investmentTrends['1'] = { '24h': -2, '7d': 4, '30d': 5, savedAt: Date.now() };
+assert.ok(api.investScore(stat) > baselineInvestmentScore, 'investment score should use longer-term trend data');
+api.toggleFavorite('flip', 1);
+assert.deepEqual(Array.from(api.favorites.flip), ['1'], 'flip favorite should be added');
+assert.ok(storage.has('osrsGeMarketWatchFavoritesV1'), 'favorites should persist in browser storage');
+api.toggleFavorite('flip', 1);
+assert.equal(api.favorites.flip.length, 0, 'flip favorite should be removable');
 
 api.renderScanner();
 assert.equal((elements.scanRows.innerHTML.match(/<td\b/g) || []).length, 12, 'scanner rows should align with all 12 headings');
@@ -86,4 +95,4 @@ api.updateAlertSignals();
 api.renderAlerts();
 assert.match(elements.alertRows.innerHTML, /Confirmed across 2 refreshes/, 'persistent anomaly should confirm after two refreshes');
 
-console.log('Market Watch tests passed: tax, GP parsing, net profit, full-limit profit, stats cache, scanner columns, execution confidence and alert confirmation.');
+console.log('Market Watch tests passed: tax, GP parsing, net profit, full-limit profit, stats cache, scanner columns, execution confidence, investment trends, favorites and alert confirmation.');
