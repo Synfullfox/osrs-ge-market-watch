@@ -70,18 +70,7 @@ async function refresh(){if(busy)return;busy=true;$('refreshBtn').disabled=true;
 function getItems(names){return names.map(byName).filter(Boolean)}
 function row(s,mode){const score=mode==='flip'?flipScore(s):investScore(s),potential=flipPotential(s),cash=cashStackValue();if(mode==='invest'){const qty=s.suggestedInvest,trend=investmentTrends[String(s.item.id)]||{};return '<tr><td><span class="itemname item-link" data-item-detail="'+s.item.id+'">'+esc(s.item.name)+'</span><span class="small">'+(s.item.members?'Members':'F2P')+' · score '+(score||'—')+'</span></td><td>'+fmt(s.low)+'</td><td>'+fmt(s.high)+'</td>'+['24h','7d','30d'].map(k=>'<td class="'+(trend[k]>0?'good':trend[k]<0?'bad':'')+'">'+(trend[k]===undefined?'<span class="small">Loading…</span>':trend[k]===null?'—':pct(trend[k],1))+'</td>').join('')+'<td>'+fmt(qty)+'</td><td>'+gp(qty*s.low)+'</td></tr>';}return '<tr><td><span class="itemname item-link" data-item-detail="'+s.item.id+'">'+esc(s.item.name)+'</span><span class="small">'+(s.item.members?'Members':'F2P')+' · score '+(score||'—')+'</span></td><td>'+fmt(s.low)+'</td><td>'+fmt(s.high)+'</td><td class="'+(s.net>0?'good':'bad')+'">'+(s.net===null?'—':(s.net>0?'+':'')+fmt(s.net)+' GP')+'</td><td>'+fmt(cash>0?potential.qty:s.suggestedFlip)+'</td><td class="'+(potential.profit>0?'good':'')+'">'+(cash>0?(potential.profit>0?'+':'')+gp(potential.profit):'Enter cash stack')+'</td><td class="'+(potential.returnPct>0?'good':'bad')+'">'+(cash>0?pct(potential.returnPct,3):'Enter cash stack')+'</td></tr>'}
 function renderInvest(){const q=$('investSearch').value.toLowerCase();const rows=getItems(investItems).map(stats).filter(s=>s.item.name.toLowerCase().includes(q)).sort((a,b)=>investScore(b)-investScore(a));$('investRows').innerHTML=rows.length?rows.map(s=>row(s,'invest')).join(''):'<tr><td colspan="8" class="empty">No matching item data is available yet.</td></tr>'}
-function renderFlips(){const q=$('flipSearch').value.toLowerCase();const rows=getItems(flipItems).map(stats).filter(s=>s.item.name.toLowerCase().includes(q)).sort((a,b)=>flipScore(b)-flipScore(a));$('flipRows').innerHTML=rows.length?rows.map(s=>row(s,'flip')).join(''):'<tr><td colspan="13" class="empty">No watchlist data available yet.</td></tr>';const passing=rows.filter(s=>flipScore(s)>0).length;$('flipCount').textContent=passing+' / '+rows.length}
 function isCommodity(it){return !blocked.test(it.name)&&commodity.test(it.name)&&!/^feather$/i.test(it.name)&&Number(it.limit)>0}
-function renderScanner(){
- if(!market.mapping.length)return;
- const mode=$('scanMode').value,q=$('scanSearch').value.toLowerCase();
- let rows=market.mapping.filter(isCommodity).map(stats).filter(s=>s.low&&s.high&&s.age<=360&&s.item.name.toLowerCase().includes(q));
- if(mode==='flip')rows=rows.filter(s=>flipScore(s)>0).sort((a,b)=>flipScore(b)-flipScore(a));
- else if(mode==='invest')rows=rows.filter(s=>investScore(s)>0).sort((a,b)=>investScore(b)-investScore(a));
- else rows=rows.sort((a,b)=>Math.max(flipScore(b),investScore(b))-Math.max(flipScore(a),investScore(a)));
- rows=rows.slice(0,100);
- $('scanRows').innerHTML=rows.length?rows.map(s=>`<tr><td><span class="itemname item-link" data-item-detail="${s.item.id}">${esc(s.item.name)}</span><span class="small">ID ${s.item.id}</span></td><td>${fmt(s.low)}</td><td>${fmt(s.high)}</td><td class="${s.net>0?'good':'bad'}">${s.net===null?'—':(s.net>0?'+':'')+fmt(s.net)+' GP'}</td><td>${s.limitNet===null?'—':gp(s.limitNet)}</td><td>${s.roi===null?'—':pct(s.roi,2)}</td><td>${fmt(s.hv)} / ${fmt(s.lv)}</td><td>${gp(s.depth)}</td><td>${fmt(s.limit)}</td><td>${s.deviation===null?'—':pct(s.deviation)}</td><td>${flipScore(s)||'—'}</td><td><div class="actions"><button class="ghost" data-history="${s.item.id}">7d trend</button></div></td></tr>`).join(''):'<tr><td colspan="12" class="empty">No current items pass these filters.</td></tr>';
-}
 function renderMetrics(){const inv=getItems(investItems);$('investCount').textContent=inv.length+' items';if(!$('flipCount').textContent||$('flipCount').textContent==='—')$('flipCount').textContent='—'}
 function renderAll(){renderInvest();renderFlips();renderScanner();renderAlerts();renderMetrics();renderPlanner();renderPotions();loadInvestmentTrends()}
 function setTab(tab){document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));document.querySelectorAll('.tabpage').forEach(p=>p.classList.toggle('hide',p.id!=='tab-'+tab))}
@@ -96,7 +85,7 @@ function flipSortValue(s,index){
  const p=flipPotential(s);
  return [s.item.name,s.low,s.high,s.net,p.qty,p.profit,p.returnPct][index];
 }
-renderFlips = function(){
+function renderFlips(){
  const q=$('flipSearch').value.trim().toLowerCase();
  const passing=market.mapping.map(stats).filter(s=>s.item.name.toLowerCase().includes(q)&&s.low&&s.high&&flipScore(s)>0);
  passing.sort((a,b)=>{
@@ -113,8 +102,8 @@ renderFlips = function(){
  document.querySelectorAll('#flipPagination [data-flip-page]').forEach(b=>{b.disabled=passing.length===0||(b.dataset.flipPage==='first'||b.dataset.flipPage==='prev'?flipPage===1:b.dataset.flipPage==='last'||b.dataset.flipPage==='next'?flipPage===pageCount:false)});
  const headers=$('flipTable').querySelectorAll('thead th');
  headers.forEach((h,i)=>{h.classList.toggle('sort-asc',i===flipSort.index&&flipSort.direction==='asc');h.classList.toggle('sort-desc',i===flipSort.index&&flipSort.direction==='desc');h.dataset.sortDirection=i===flipSort.index?flipSort.direction:'none'});
-};
-renderScanner = function(){
+}
+function renderScanner(){
  if(!market.mapping.length)return;
  const mode=$('scanMode').value,q=$('scanSearch').value.trim().toLowerCase();
  let rows=market.mapping.map(stats).filter(s=>!q||s.item.name.toLowerCase().includes(q)||String(s.item.id)===q);
@@ -122,9 +111,9 @@ renderScanner = function(){
  else if(mode==='invest')rows=rows.filter(s=>investScore(s)>0).sort((a,b)=>investScore(b)-investScore(a));
  else rows=rows.sort((a,b)=>Math.max(flipScore(b),investScore(b))-Math.max(flipScore(a),investScore(a)));
  const total=rows.length;rows=rows.slice(0,250);
- $('scanRows').innerHTML=rows.length?rows.map(s=>'<tr><td><span class="itemname">'+esc(s.item.name)+'</span><span class="small">ID '+s.item.id+' · '+(s.item.members?'Members':'F2P')+'</span></td><td>'+fmt(s.low)+'</td><td>'+fmt(s.high)+'</td><td class="'+(s.net>0?'good':'bad')+'">'+(s.net===null?'—':(s.net>0?'+':'')+fmt(s.net)+' GP')+'</td><td class="'+(s.limitNet>0?'good':s.limitNet!==null&&s.limitNet<0?'bad':'')+'">'+(s.limitNet===null?'—':(s.limitNet>0?'+':'')+gp(s.limitNet))+' <span class="small">· '+fmt(s.limit)+' units</span></td><td>'+(s.roi===null?'—':pct(s.roi,2))+'</td><td>'+fmt(s.hv)+' / '+fmt(s.lv)+'</td><td>'+gp(s.depth)+'</td><td>'+fmt(s.limit)+'</td><td>'+(s.deviation===null?'—':pct(s.deviation))+'</td><td>'+(flipScore(s)||'—')+'</td><td><div class="actions"><button class="ghost" data-history="'+s.item.id+'">Chart</button></div></td></tr>').join(''):'<tr><td colspan="11" class="empty">'+(q?'No catalogue item matches this search.':'No items available.')+'</td></tr>';
+ $('scanRows').innerHTML=rows.length?rows.map(s=>'<tr><td><span class="itemname">'+esc(s.item.name)+'</span><span class="small">ID '+s.item.id+' · '+(s.item.members?'Members':'F2P')+'</span></td><td>'+fmt(s.low)+'</td><td>'+fmt(s.high)+'</td><td class="'+(s.net>0?'good':'bad')+'">'+(s.net===null?'—':(s.net>0?'+':'')+fmt(s.net)+' GP')+'</td><td class="'+(s.limitNet>0?'good':s.limitNet!==null&&s.limitNet<0?'bad':'')+'">'+(s.limitNet===null?'—':(s.limitNet>0?'+':'')+gp(s.limitNet))+' <span class="small">· '+fmt(s.limit)+' units</span></td><td>'+(s.roi===null?'—':pct(s.roi,2))+'</td><td>'+fmt(s.hv)+' / '+fmt(s.lv)+'</td><td>'+gp(s.depth)+'</td><td>'+fmt(s.limit)+'</td><td>'+(s.deviation===null?'—':pct(s.deviation))+'</td><td>'+(flipScore(s)||'—')+'</td><td><div class="actions"><button class="ghost" data-history="'+s.item.id+'">Chart</button></div></td></tr>').join(''):'<tr><td colspan="12" class="empty">'+(q?'No catalogue item matches this search.':'No items available.')+'</td></tr>';
  if(total>250)$('footStatus').textContent='Showing top 250 of '+total.toLocaleString()+' matches. Search by item name or ID to narrow results.';
-};
+}
 async function renderInlineHistory(container,id,lookback){
  lookback=lookback||'7d';const item=market.byId[String(id)];if(!item)return;
  container.innerHTML='<div class="chart-head"><div><strong>'+esc(item.name)+'</strong> <span class="small">· Historical GE prices</span></div><div class="actions"><select data-chart-period><option value="24h">24 hours</option><option value="7d" selected>7 days</option><option value="30d">30 days</option><option value="6m">6 months</option><option value="1y">1 year</option></select><button data-detail-close>Close details</button></div></div><div data-chart-body class="small">Loading historical prices…</div>';
